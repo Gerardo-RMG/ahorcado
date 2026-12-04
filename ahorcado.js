@@ -40,6 +40,12 @@ avisoGirar.querySelector('button').addEventListener('click', () =>
 
 let ultimoTamano = '';
 
+// Celulares y tabletas (pantalla táctil como puntero principal)
+function esPantallaTactil()
+{
+  return !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+}
+
 function ajustarTamano()
 {
   const
@@ -59,11 +65,30 @@ function ajustarTamano()
   avisoGirar.classList.toggle('visible', vertical && !avisoGirarCerrado);
   if (!vertical) avisoGirarCerrado = false;
 
+  // En celular con pantalla completa el juego se estira para llenar toda la pantalla
+  // (las coordenadas internas siguen siendo ANCHO x ALTO; solo cambia la escala de cada eje)
+  const estirar = enPantallaCompleta() && esPantallaTactil();
+
   // Solo se recalcula si algo cambió (evita borrar el canvas sin necesidad)
-  const clave = `${anchoPantalla}x${dpr}`;
+  const clave = estirar ? `estirado ${Math.floor(w)}x${Math.floor(h)}x${dpr}` : `${anchoPantalla}x${dpr}`;
   if (clave === ultimoTamano) return;
   ultimoTamano = clave;
+  canvas.classList.toggle('estirado', estirar);
 
+  if (estirar)
+  {
+    const cw = Math.floor(w);
+    const ch = Math.floor(h);
+    canvas.style.aspectRatio = 'auto';
+    canvas.style.width = cw + 'px';
+    canvas.style.height = ch + 'px';
+    canvas.width = Math.round(cw * dpr);
+    canvas.height = Math.round(ch * dpr);
+    ctx.setTransform(cw / ANCHO * dpr, 0, 0, ch / ALTO * dpr, 0, 0);
+    return;
+  }
+
+  canvas.style.aspectRatio = `${ANCHO} / ${ALTO}`;
   canvas.style.width = anchoPantalla + 'px';
   canvas.style.height = Math.floor(ALTO * escala) + 'px';
   // Resolución real acorde al tamaño mostrado y a la densidad de la pantalla (se ve nítido)
@@ -1143,15 +1168,50 @@ document.addEventListener('visibilitychange', () =>
   else if (sonidoActivo && musicaIniciadaPorUsuario) iniciarMusica();
 });
 let musicaIniciadaPorUsuario = false;
-// Los navegadores exigen un gesto del usuario para reproducir audio: se arranca con el primero
+// iPhone: sin esto el audio web se silencia con el interruptor de silencio (iOS 17+)
+try
+{
+  if (navigator.audioSession) navigator.audioSession.type = 'playback';
+}
+catch (e) {}
+// Los navegadores exigen un gesto del usuario para reproducir audio. En celulares el
+// 'pointerdown' de un toque NO cuenta como gesto válido (sí 'touchend', 'pointerup' y
+// 'click'), así que se escuchan todos y se reintenta hasta que el audio quede activo.
+// También reactiva el audio si el sistema lo suspendió (llamada, app en segundo plano).
 function primerGestoMusica()
 {
-  if (musicaIniciadaPorUsuario) return;
+  if (!sonidoActivo) return;
+  try
+  {
+    audio = audio || new(window.AudioContext || window.webkitAudioContext)();
+  }
+  catch (e)
+  {
+    return;
+  }
+  if (audio.state !== 'running')
+  {
+    // Sonido mudo de una muestra: desbloquea el audio en Safari de iPhone
+    try
+    {
+      const b = audio.createBuffer(1, 1, 22050);
+      const s = audio.createBufferSource();
+      s.buffer = b;
+      s.connect(audio.destination);
+      s.start(0);
+    }
+    catch (e) {}
+    const p = audio.resume();
+    if (p && p.then) p.then(() =>
+    {
+      if (musicaIniciadaPorUsuario && !document.hidden) iniciarMusica();
+    }).catch(() => {});
+  }
   musicaIniciadaPorUsuario = true;
-  iniciarMusica();
+  if (!document.hidden) iniciarMusica();
 }
-document.addEventListener('pointerdown', primerGestoMusica);
-document.addEventListener('keydown', primerGestoMusica);
+['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'].forEach(ev =>
+  document.addEventListener(ev, primerGestoMusica, true));
 
 // ================================
 //     VOZ DEL MUÑECO
@@ -4183,7 +4243,9 @@ function alternarPantallaCompleta()
     {
       const pedir = d.requestFullscreen || d.webkitRequestFullscreen;
       const r = pedir && pedir.call(d);
-      if (r && r.catch) r.catch(() => sonido('error'));
+      // En celular, ya en pantalla completa, se fija la orientación horizontal
+      if (r && r.then) r.then(bloquearHorizontal, () => sonido('error'));
+      else bloquearHorizontal();
     }
   }
   catch (err)
@@ -4191,6 +4253,34 @@ function alternarPantallaCompleta()
     sonido('error');
   }
 }
+// Fija el juego en horizontal para que no gire al voltear el teléfono.
+// Los navegadores solo lo permiten en pantalla completa o con el juego instalado como app
+// (Safari de iPhone no lo permite nunca; ahí queda el aviso de "Gira tu celular").
+function bloquearHorizontal()
+{
+  try
+  {
+    const o = screen.orientation;
+    if (!o || !o.lock || !esPantallaTactil()) return;
+    const p = o.lock('landscape');
+    if (p && p.catch) p.catch(() => {});
+  }
+  catch (e) {}
+}
+// Instalado como app: se bloquea con el primer toque
+function esAppInstalada()
+{
+  return !!(window.matchMedia && (window.matchMedia('(display-mode: fullscreen)').matches ||
+    window.matchMedia('(display-mode: standalone)').matches));
+}
+document.addEventListener('click', function bloquearAlInicio()
+{
+  if (esAppInstalada()) bloquearHorizontal();
+},
+{
+  once: true,
+  capture: true
+});
 document.addEventListener('fullscreenchange', ajustarTamano);
 document.addEventListener('webkitfullscreenchange', ajustarTamano);
 

@@ -99,6 +99,14 @@ canvas
     0 18px 40px rgba(0, 0, 0, 0.55);
 }
 
+/* Celular en pantalla completa: el juego llena toda la pantalla, sin bordes */
+canvas.estirado
+{
+  display: block;
+  border-radius: 0;
+  box-shadow: none;
+}
+
 /* ================================
    Editor de palabras
    ================================ */

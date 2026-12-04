@@ -17,12 +17,12 @@
     rel: 'stylesheet',
     href: 'https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Patrick+Hand&family=Rye&family=Special+Elite&display=swap'
   });
-  agregarLink({ rel: 'stylesheet', href: 'estilos.css?v=9' });
+  agregarLink({ rel: 'stylesheet', href: 'estilos.css?v=10' });
 
   // Scripts (se ejecutan en este orden)
   var scripts = [
     'palabras.js?v=3',
-    'ahorcado.js?v=48',
+    'ahorcado.js?v=50',
     'animaciones.js?v=2',
     'escenarios.js?v=1',
     'editor.js?v=2',
